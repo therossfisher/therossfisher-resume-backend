@@ -1,8 +1,10 @@
 # DynamoDB table for visitor counter
 resource "aws_dynamodb_table" "visitor_counter" {
-  name         = "visitor-counter"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "id"
+  name           = "visitor-counter"
+  billing_mode   = "PROVISIONED"
+  hash_key       = "id"
+  read_capacity  = 1
+  write_capacity = 1
 
   attribute {
     name = "id"
@@ -102,4 +104,31 @@ resource "aws_lambda_permission" "api_gateway" {
   function_name = aws_lambda_function.visitor_counter.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.visitor_api.execution_arn}/*/*/visits"
+}
+
+resource "aws_sns_topic" "billing_alarm" {
+  name = "resume-billing-alarm"
+}
+
+resource "aws_sns_topic_subscription" "billing_email" {
+  topic_arn = aws_sns_topic.billing_alarm.arn
+  protocol = "email"
+  endpoint = "fisher.ross1776@gmail.com"
+}
+
+resource "aws_cloudwatch_metric_alarm" "billing_alarm" {
+  alarm_name = "resume-monthly-spend-5-dollars"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods = 1
+  metric_name = "EstimatedCharges"
+  namespace = "AWS/Billing"
+  period = 86400
+  statistic = "Maximum"
+  threshold = 5
+  alarm_description = "Alert when AWS charges exceed $5"
+  alarm_actions = [aws_sns_topic.billing_alarm.arn]
+
+  dimensions = {
+    Currency = "USD"
+  }
 }

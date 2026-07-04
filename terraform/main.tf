@@ -62,7 +62,7 @@ resource "aws_lambda_function" "visitor_counter" {
   timeout       = 10
   filename      = "function.zip"
 }
-
+ 
 # API Gateway
 resource "aws_apigatewayv2_api" "visitor_api" {
   name          = "visitor-counter-api"
@@ -132,3 +132,49 @@ resource "aws_cloudwatch_metric_alarm" "billing_alarm" {
     Currency = "USD"
   }
 }
+
+# OIDC resource block
+resource "aws_iam_openid_connect_provider" "oidc_keys"{
+  url             = "https://token.actions.githubusercontent.com"
+  client_id_list  = ["sts.amazonaws.com"]
+  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+}
+
+# OIDC Github Actions Role
+resource "aws_iam_role" "resume_github_role" {
+  name = "resume-github-role"
+
+  assume_role_policy = jsonencode({
+    Version          = "2012-10-17"
+    Statement        = [{
+      Effect         = "Allow"
+      Principal      = {
+        Federated    = aws_iam_openid_connect_provider.oidc_keys.arn
+      }
+      Action         = "sts:AssumeRoleWithWebIdentity"
+      Condition      = {
+        StringEquals = {
+            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+            "token.actions.githubusercontent.com:sub" = "repo:therossfisher/therossfisher-resume-backend:ref:refs/heads/main"
+        }
+      }
+    }]
+  })
+}
+
+# IAM policy for Github Actions
+resource "aws_iam_role_policy" "github_actions_policy" {
+  name = "github-actions-deploy-policy"
+  role = aws_iam_role.resume_github_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = ["lambda:UpdateFunctionCode"]
+      Resource = "*"
+    }]
+  })
+}
+
+
